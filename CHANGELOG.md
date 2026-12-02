@@ -11,6 +11,10 @@ The CSV export schema carries its own independent version (v1.0,
 
 ## [Unreleased]
 
+---
+
+## [1.5.0] - 2026-12-02
+
 ### Added
 
 - **Status screen** — double-click `scripts\status.bat` (or run
@@ -32,6 +36,16 @@ The CSV export schema carries its own independent version (v1.0,
   DNS poll (`--wait-network`, no contact with IBKR). The task's run-time limit
   is 12 hours so a dialog waiting for you is not killed; re-run
   `scripts\register_ib_sync_task.ps1` (admin) to switch an existing task.
+
+### Fixed
+
+- **Leftover pre-rename scheduled task** — `scripts\register_ib_sync_task.ps1`
+  now also removes the old `TradeLens IB Sync` task (the console `.bat`
+  version from before the TradeLens → TraderLens rename) if it is still
+  registered. Left in place it fired on the same triggers as the new task,
+  showing a console window and running a redundant second sync each day. It
+  is removed only when its action points at `run_ib_sync.bat`; a same-named
+  unrelated task is never touched.
 
 ---
 
