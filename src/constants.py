@@ -68,6 +68,15 @@ GAP_THRESHOLD_DAYS = 7
 # --- Flex token expiry reminder (user records the date in .env) ---
 EXPIRY_WARN_DAYS = 14
 
+# --- Unattended-run notices ---
+# Beyond this many days without a successful sync, the Flex lookback may no
+# longer cover the gap -> the notice adds a "possible missing days" hint.
+FLEX_WINDOW_DAYS = 30
+# Boot network wait (replaces the fixed 30 s sleep): poll DNS, no IB contact.
+NETWORK_WAIT_SEC = 30
+NETWORK_POLL_SEC = 2
+NETWORK_SETTLE_SEC = 5
+
 # --- CSV interface (INTERFACE_CONTRACT §2.3, v1.0 frozen, 12 cols, ORDER LOCKED) ---
 CSV_COLUMNS: tuple[str, ...] = (
     "trade_id",

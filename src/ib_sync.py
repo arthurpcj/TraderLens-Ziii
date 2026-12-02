@@ -13,20 +13,27 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import socket
 import sys
 import time
 import uuid
 from datetime import date, datetime, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
-from . import exporter, flex_client, sqlite_store, token_expiry
+from . import exporter, flex_client, notify, sqlite_store, token_expiry
 from . import state as state_mod
 from .constants import (
     ENV_PATH,
     ET_TZ,
     EXPORT_DIR,
+    FLEX_BASE_URL,
+    FLEX_WINDOW_DAYS,
     GAP_THRESHOLD_DAYS,
     LOGS_DIR,
+    NETWORK_POLL_SEC,
+    NETWORK_SETTLE_SEC,
+    NETWORK_WAIT_SEC,
     RC_HARD,
     RC_OK,
     RC_RETRYABLE,
@@ -450,13 +457,15 @@ def _setup_logging(logs_dir: Path = LOGS_DIR) -> Path:
     process is launched (no longer relies on the .bat shell redirect)."""
     logs_dir.mkdir(parents=True, exist_ok=True)
     log_path = logs_dir / f"ib_sync_{date.today():%Y%m%d}.log"
+    handlers: list[logging.Handler] = [
+        logging.FileHandler(log_path, encoding="utf-8"),      # dated file (append)
+    ]
+    if sys.stderr is not None:                               # pythonw has no console
+        handlers.insert(0, logging.StreamHandler())
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)-7s %(message)s",
-        handlers=[
-            logging.StreamHandler(),                         # console
-            logging.FileHandler(log_path, encoding="utf-8"),  # dated file (append)
-        ],
+        handlers=handlers,
     )
     return log_path
 
@@ -473,7 +482,97 @@ def today_et(now_dt: datetime | None = None) -> date:
     return now_dt.astimezone(ET_TZ).date()
 
 
+def wait_for_network(
+    *,
+    timeout: float = NETWORK_WAIT_SEC,
+    interval: float = NETWORK_POLL_SEC,
+    settle: float = NETWORK_SETTLE_SEC,
+    resolve=socket.getaddrinfo,
+    sleep=time.sleep,
+    clock=time.monotonic,
+) -> bool:
+    """Block until DNS works (boot-time WiFi), at most `timeout` seconds.
+
+    Replaces a fixed 30 s sleep: a normal trigger continues immediately. Only a
+    DNS lookup is made (no connection to IBKR, not a Flex call -> no ADR-002
+    impact). If we had to wait, `settle` extra seconds let the link stabilise.
+    Returns False on timeout (the run proceeds anyway; a failed fetch is RC 2).
+    """
+    host = urlparse(FLEX_BASE_URL).hostname or "localhost"
+    start = clock()
+    waited = False
+    while True:
+        try:
+            resolve(host, 443)
+            if waited:
+                sleep(settle)
+            log.info("[..] network ready%s", " (after waiting)" if waited else "")
+            return True
+        except OSError:
+            waited = True
+        if clock() - start >= timeout:
+            log.warning("[WARN] network not ready after %.0fs; continuing anyway", timeout)
+            return False
+        sleep(interval)
+
+
+def _stale_message(state: state_mod.State, today: date) -> str | None:
+    """Notice text if the archive has gone too long without a successful sync.
+
+    Independent of this run's result: chronic RC 2 (network/throttle) and a long
+    outage are otherwise silent. Never-succeeded (fresh install) -> None.
+    """
+    g = state_mod.gap_days(state, today)
+    if g is None or g <= GAP_THRESHOLD_DAYS:
+        return None
+    msg = (
+        f"[STALE] No successful sync for {g} days (last: {state.last_success_trade_date}). "
+        "Check the scheduled task, network and IBKR token; see logs\\ for details."
+    )
+    if g > FLEX_WINDOW_DAYS:
+        msg += (
+            f" The gap exceeds the {FLEX_WINDOW_DAYS}-day Flex window: some trade days "
+            "may be missing. Download the IBKR Activity Statement for that period and compare."
+        )
+    return msg
+
+
+def _hard_message(state_path: str | Path) -> str:
+    detail = ""
+    try:
+        err = state_mod.load_state(state_path).last_error
+        if err:
+            detail = f" Last error: {err}."
+    except StateCorruptError:
+        pass
+    return (
+        "[FAIL] TraderLens sync FAILED (exit code 3)." + detail +
+        " Most likely the IBKR Flex token expired / is invalid / IP-restricted: regenerate it in "
+        "IBKR Client Portal -> Settings -> Flex Web Service, then update IBKR_FLEX_TOKEN and "
+        "IBKR_FLEX_TOKEN_EXPIRES in .env. Otherwise see logs\\ for the error."
+    )
+
+
+def _alert_fatal(message: str, today: date) -> None:
+    """A crash before/outside run(): under pythonw nobody sees stderr."""
+    notify.dispatch([notify.Notice(notify.KIND_HARD, f"[FAIL] {message}")], today, STATE_PATH)
+
+
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except SystemExit as exc:
+        if isinstance(exc.code, str):  # e.g. missing credentials
+            log.error("[FAIL] %s", exc.code)
+            _alert_fatal(exc.code, date.today())
+        raise
+    except Exception as exc:  # noqa: BLE001 - last resort, must not vanish silently
+        log.exception("[FAIL] unexpected error before the run: %s", exc)
+        _alert_fatal(f"Unexpected error: {exc}", date.today())
+        return RC_HARD
+
+
+def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m src.ib_sync")
     parser.add_argument("--env", default=str(ENV_PATH), help=".env path")
     parser.add_argument(
@@ -482,9 +581,16 @@ def main(argv: list[str] | None = None) -> int:
              "confirmation = same-day Trade Confirmation -> SQLite + MTS csv (primary); "
              "auto = pick by state+time (scheduler uses this)",
     )
+    parser.add_argument(
+        "--wait-network", action="store_true",
+        help="wait (<=30 s, DNS poll only) for the network before running; "
+             "for boot/logon triggers (scheduled task)",
+    )
     args = parser.parse_args(argv)
 
     log_path = _setup_logging()
+    if args.wait_network:
+        wait_for_network()
     et = today_et()
     # Same Flex token for both queries; activity query is always needed, the
     # confirmation query id is loaded too when auto might resolve to confirmation.
@@ -493,16 +599,28 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode in ("confirmation", "auto"):
         _, confirmation_query = get_confirmation_credentials(Path(args.env))
     log.info("[..] logging to %s | mode=%s | trade-date(ET)=%s", log_path, args.mode, et)
-    # Token-expiry reminder: logged now, console hold (once/day) AFTER the run so a
-    # pending key press never delays the fetch.
     local_today = date.today()
-    reminder = token_expiry.check(get_token_expiry(Path(args.env)), local_today, STATE_PATH)
+    expiry_msg = token_expiry.check(get_token_expiry(Path(args.env)), local_today)
     rc = run(
         now=time.time(), today=et, token=token, query_id=activity_query,
         confirmation_query_id=confirmation_query, mode=args.mode,
     )
-    if rc != RC_HARD:  # on RC_HARD the entry .bat already holds the window open
-        token_expiry.acknowledge(reminder, local_today, STATE_PATH)
+
+    # Anything the user must act on is shown AFTER the run (a waiting dialog must
+    # never delay the fetch), merged into one message, once per kind per day.
+    notices: list[notify.Notice] = []
+    if rc == RC_HARD:
+        notices.append(notify.Notice(notify.KIND_HARD, _hard_message(STATE_PATH)))
+    if expiry_msg:
+        notices.append(notify.Notice(notify.KIND_EXPIRY, expiry_msg))
+    try:
+        stale = _stale_message(state_mod.load_state(STATE_PATH), et)
+    except StateCorruptError:
+        stale = None
+    if stale:
+        log.warning(stale)
+        notices.append(notify.Notice(notify.KIND_STALE, stale))
+    notify.dispatch(notices, local_today, STATE_PATH)
     return rc
 
 

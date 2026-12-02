@@ -55,7 +55,7 @@ IBKR_FLEX_QUERY_ID_CONFIRMATION=<Trade Confirmation Query ID>   # same-day prima
 
 - Get token / query IDs from IBKR Client Portal → **Settings → Flex Web Service**.
 - The token **expires**; on expiry, auth fails (exit code 3) and you must regenerate it in IBKR and update `.env` (see §7).
-- **Set `IBKR_FLEX_TOKEN_EXPIRES`** to the expiry date shown when you generate the token. Within **14 days** of that date, the **first run of each day** logs a `[TOKEN]` reminder and keeps its console window open until you press Enter (later runs the same day only log it). Unset = no reminder. A malformed date only logs a warning; fetching is never affected.
+- **Set `IBKR_FLEX_TOKEN_EXPIRES`** to the end of the token's *Activation Period* (shown in Client Portal → Flex Web Service Configuration). Within **14 days** of that date, a `[TOKEN]` reminder is logged on every run and shown to you **once per day** (see §7.0). Unset = no reminder. A malformed date only logs a warning; fetching is never affected.
 
 ---
 
@@ -78,6 +78,8 @@ After registering (times are **Beijing local**):
   - Dropped: Beijing 06/07 (NY 18/19 dead zone) and 11 (over-retry)
 - **Registration itself makes no Flex call**; the first real run is at the next logon or trigger time
 - To change trigger times: edit the `$TriggerTimes` array in `scripts\register_ib_sync_task.ps1` and re-run (idempotent)
+- The task runs **windowless** (`venv\Scripts\pythonw.exe -m src.ib_sync --mode auto --wait-network`): normal runs show nothing; output goes to `logs\ib_sync_YYYYMMDD.log`. It only ever interrupts you in the cases in §7.0. `--wait-network` waits up to 30 s for DNS at boot/logon instead of a fixed 30 s sleep (DNS lookup only, no contact with IBKR)
+- After upgrading from an older version, **re-run the register script once** (admin) to switch an existing task to the windowless action
 
 **Inspect / trigger / unregister:**
 
@@ -225,13 +227,25 @@ Get-Content logs\ib_sync_(Get-Date -Format yyyyMMdd).log -Tail 40
 
 ## 7. Exit codes + how to fix problems
 
+### 7.0 When you will see a dialog (scheduled task)
+
+Normal runs — success, nothing to do, throttled, network hiccup — show **nothing**. A dialog appears only when you need to act, **at most once per kind per day**, with everything due merged into one message:
+
+| Kind | When | What to do |
+|---|---|---|
+| **Sync failed** | the run ended in exit code 3 (token expired / invalid, config error, unexpected crash) | §7.1 |
+| **Token expiring** | ≤ 14 days before `IBKR_FLEX_TOKEN_EXPIRES` (or already past) | regenerate the token, update `.env` (§7.1) |
+| **No recent success** | no successful sync for more than 7 days (even if the latest run only failed retryably) | §7.3 |
+
+The dialog waits for you to click OK (the task allows a 12 h run time for this; later triggers are skipped meanwhile). When you run it manually from a terminal you get the console message instead (press Enter), and an exit code 3 keeps the window open until a key is pressed. On macOS / Linux these notices are written to the log only.
+
 Process exit code (applies to both the scheduled task and the command line):
 
 | Exit code | Meaning | What to do |
 |---|---|---|
 | **0** | OK / nothing to do (success / no new data / gate skip / safe-mode backoff) | nothing |
 | **2** | RETRYABLE transient failure (throttle 1018/429, server busy, network) | **do nothing** — the tool backed off; the next scheduled trigger retries. **Do not hammer-retry manually** |
-| **3** | HARD error (token/auth expired, unexpected error) | **needs you**: usually an expired token → see below. The console window **stays open until a key is pressed** (`run_ib_sync.bat`); the scheduled task allows a 12 h run time for this |
+| **3** | HARD error (token/auth expired, unexpected error) | **needs you**: usually an expired token → see below. You get a dialog (scheduled task) or the console stays open until a key is pressed (`run_ib_sync.bat`) |
 
 ### 7.1 Token expired (exit code 3, log shows `auth error` / `1012/1015`)
 
@@ -245,7 +259,7 @@ Process exit code (applies to both the scheduled task and the command line):
 
 ### 7.3 Gap alert (log `gap=N days`, N>7)
 
-- Means no successful fetch for over 7 days. Check: is the scheduled task running (§3.2), is the token expired, was the machine off for a long time.
+- Means no successful fetch for over 7 days (you are also shown a dialog, once per day, even when the latest run only failed with a retryable error). If it is over 30 days, the Flex lookback may not cover the gap: download the Activity Statement from Client Portal for the missing period and compare. Check: is the scheduled task running (§3.2), is the token expired, was the machine off for a long time.
 - After fixing, run `python -m src.ib_sync` once — it auto-backfills the last 30-day window.
 
 ### 7.4 A day's csv is missing / you want to re-export
@@ -267,6 +281,7 @@ Process exit code (applies to both the scheduled task and the command line):
 | Normal daily fetch | ❌ fully automatic | occasionally glance at RUN SUMMARY |
 | Exit code 2 (throttle/network) | ❌ | auto-retries, ignore |
 | Token expiry reminder (≤14 days left) | ✅ | renew token + update `.env` (§7.1) |
+| "No successful sync for N days" notice | ✅ | find out why (task / network / token); if N > 30, compare against an IBKR Activity Statement for missing days (§7.3) |
 | Exit code 3 (token expired) | ✅ | renew token + update `.env` (§7.1) |
 | Gap alert > 7 days | ✅ | investigate + run a backfill (§7.3) |
 | Change trigger times | ✅ (one-off) | edit the `$TriggerTimes` array, re-register (§3.1) |

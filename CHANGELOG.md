@@ -14,14 +14,19 @@ The CSV export schema carries its own independent version (v1.0,
 ### Added
 
 - **Token-expiry reminder** — set `IBKR_FLEX_TOKEN_EXPIRES=YYYY-MM-DD` in `.env`
-  and, within 14 days of that date, the first run of each day logs a reminder
-  and keeps its console window open until you press Enter. Optional; unset =
-  no change in behavior.
-- **A failed scheduled run no longer vanishes** — when a run ends with a HARD
-  error (exit code 3, typically an expired token), the console window now stays
-  open until a key is pressed. The scheduled task's run-time limit goes from
-  15 minutes to 12 hours so the window survives until you see it; re-run
-  `scripts\register_ib_sync_task.ps1` to apply it to an existing task.
+  and, within 14 days of that date, runs log a reminder and you are shown it
+  once per day. Optional; unset = no change in behavior.
+- **Windowless scheduled runs (Windows)** — the scheduled task now runs
+  `pythonw` directly, so normal runs show no console window and no longer
+  steal focus. A native dialog appears only when you need to act — a failed
+  sync (exit code 3), a token about to expire, or no successful sync for more
+  than 7 days (with a "possible missing days" hint beyond the 30-day Flex
+  window) — at most once per kind per day, merged into one message. Manual
+  terminal runs keep the console behavior, and `run_ib_sync.bat` still holds
+  its window open on exit code 3. The fixed 30 s boot sleep is replaced by a
+  DNS poll (`--wait-network`, no contact with IBKR). The task's run-time limit
+  is 12 hours so a dialog waiting for you is not killed; re-run
+  `scripts\register_ib_sync_task.ps1` (admin) to switch an existing task.
 
 ---
 
