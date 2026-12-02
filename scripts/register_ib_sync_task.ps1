@@ -24,7 +24,8 @@
       a trigger fires "too soon", ib_sync skips the Flex call. Extra triggers
       are harmless & idempotent by design.
 
-  Idempotent: re-running this script replaces the existing task.
+  Idempotent: re-running this script replaces the existing task, and removes the
+  legacy pre-rename 'TradeLens IB Sync' task (.bat, shows a window) if present.
   Does NOT execute the pipeline now — it only registers; first run is at the
   next logon / daily time.
 
@@ -117,6 +118,24 @@ $principal = New-ScheduledTaskPrincipal `
     -UserId ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name) `
     -LogonType Interactive `
     -RunLevel Limited
+
+# --- remove the legacy pre-rename task ----------------------------------------
+# Before the TradeLens -> TraderLens rename the task was called 'TradeLens IB Sync'
+# and ran the console .bat (window + 30 s wait). If it is left behind it fires on
+# the same triggers -> a visible window and a duplicate daily run. Only remove it
+# when it really is ours (its action points at run_ib_sync.bat), never a
+# same-named unrelated task.
+$LegacyTaskName = 'TradeLens IB Sync'
+$legacy = Get-ScheduledTask -TaskName $LegacyTaskName -ErrorAction SilentlyContinue
+if ($legacy) {
+    $legacyExe = [string]$legacy.Actions[0].Execute
+    if ($legacyExe -like '*run_ib_sync.bat') {
+        Write-Host "Legacy task '$LegacyTaskName' found -> removing." -ForegroundColor Yellow
+        Unregister-ScheduledTask -TaskName $LegacyTaskName -Confirm:$false
+    } else {
+        Write-Host "Task '$LegacyTaskName' exists but is not ours (action: $legacyExe) -> left alone." -ForegroundColor Yellow
+    }
+}
 
 # --- (re)register -------------------------------------------------------------
 if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
