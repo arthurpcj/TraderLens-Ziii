@@ -52,7 +52,7 @@ def build_message(expires: date, today: date) -> str | None:
     elif left == 0:
         when = "TODAY"
     else:
-        when = f"{-left} day(s) AGO — it has already expired"
+        when = f"{-left} day(s) AGO - it has already expired"
     return (
         f"[TOKEN] IBKR Flex token expires {when} ({expires.isoformat()}). "
         "Regenerate it in IBKR Client Portal -> Settings -> Flex Web Service, "
