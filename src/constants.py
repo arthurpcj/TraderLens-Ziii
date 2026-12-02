@@ -65,6 +65,9 @@ HTTP_TIMEOUT_SEC = 30
 # --- Gap alert (NFR-RELIABILITY-4) ---
 GAP_THRESHOLD_DAYS = 7
 
+# --- Flex token expiry reminder (user records the date in .env) ---
+EXPIRY_WARN_DAYS = 14
+
 # --- CSV interface (INTERFACE_CONTRACT §2.3, v1.0 frozen, 12 cols, ORDER LOCKED) ---
 CSV_COLUMNS: tuple[str, ...] = (
     "trade_id",

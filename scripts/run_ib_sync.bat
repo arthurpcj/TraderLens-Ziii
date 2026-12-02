@@ -5,7 +5,7 @@ REM
 REM Exit code (propagated as %ERRORLEVEL%):
 REM   0 = OK / idle  (success, nothing to do, graceful backoff)
 REM   2 = RETRYABLE  (throttle / server-busy / network -- caller may retry later)
-REM   3 = HARD       (token / auth expired or unexpected -- caller must alert)
+REM   3 = HARD       (token / auth expired or unexpected -- window stays open until a key is pressed)
 REM See src/constants.py RC_* for the exit-code definitions.
 REM
 REM Args are forwarded to python, e.g.:
@@ -32,4 +32,19 @@ REM plus the console. No shell redirect needed.
 call "venv\Scripts\activate.bat"
 python -m src.ib_sync %PYARGS%
 set RC=%ERRORLEVEL%
+
+REM HARD failure (token expired / auth / unexpected): keep this window open until a
+REM key is pressed, so an unattended scheduled run cannot fail silently. Exit code
+REM is unchanged. Only RC=3 pauses; 0 and 2 close automatically as before.
+if "%RC%"=="3" (
+    echo.
+    echo ============================================================
+    echo  TraderLens: sync FAILED ^(exit code 3^) - needs your action.
+    echo  Most likely the IBKR Flex token expired / is invalid / IP-restricted.
+    echo  Fix: IBKR Client Portal -^> Settings -^> Flex Web Service, regenerate
+    echo       the token, then update IBKR_FLEX_TOKEN and
+    echo       IBKR_FLEX_TOKEN_EXPIRES in .env. See logs\ for details.
+    echo ============================================================
+    pause
+)
 endlocal & exit /b %RC%

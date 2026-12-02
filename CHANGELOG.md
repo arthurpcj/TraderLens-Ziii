@@ -9,6 +9,22 @@ The CSV export schema carries its own independent version (v1.0,
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **Token-expiry reminder** — set `IBKR_FLEX_TOKEN_EXPIRES=YYYY-MM-DD` in `.env`
+  and, within 14 days of that date, the first run of each day logs a reminder
+  and keeps its console window open until you press Enter. Optional; unset =
+  no change in behavior.
+- **A failed scheduled run no longer vanishes** — when a run ends with a HARD
+  error (exit code 3, typically an expired token), the console window now stays
+  open until a key is pressed. The scheduled task's run-time limit goes from
+  15 minutes to 12 hours so the window survives until you see it; re-run
+  `scripts\register_ib_sync_task.ps1` to apply it to an existing task.
+
+---
+
 ## [1.4.0] - 2026-09-29
 
 ### Added
