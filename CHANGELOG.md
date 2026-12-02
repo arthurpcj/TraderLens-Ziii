@@ -13,6 +13,11 @@ The CSV export schema carries its own independent version (v1.0,
 
 ### Added
 
+- **Status screen** — double-click `scripts\status.bat` (or run
+  `python -m src.status`) for a one-page view: an `ALL GOOD` / `NEEDS
+  ATTENTION` verdict, how far the archive is synced, last error, days until
+  the token expires, Task Scheduler's last/next run, and each run of the last
+  few days with a one-line outcome. Read-only; no Flex call.
 - **Token-expiry reminder** — set `IBKR_FLEX_TOKEN_EXPIRES=YYYY-MM-DD` in `.env`
   and, within 14 days of that date, runs log a reminder and you are shown it
   once per day. Optional; unset = no change in behavior.

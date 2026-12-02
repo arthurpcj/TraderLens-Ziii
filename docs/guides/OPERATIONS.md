@@ -160,12 +160,24 @@ The wrapper script `scripts/run_ib_sync.sh` does the same work as the Windows / 
 | Via the project-entry script (incl. 30s boot network wait) | Windows: `scripts\run_ib_sync.bat --mode auto`<br>macOS / Linux: `bash scripts/run_ib_sync.sh --mode auto`<br>(both accept `--no-delay` to skip the wait when debugging) |
 | **Re-export one day's csv** (reads SQLite only, **no Flex call**, safe) | `python -m src.exporter --date 2026-05-19` |
 | Use a custom .env path | `python -m src.ib_sync --env /path/to/.env` |
+| **Status screen** (recent runs, sync position, token expiry, next run; read-only) | Windows: double-click `scripts\status.bat` · any: `python -m src.status [--days N]` |
 
 > `python -m src.ib_sync` honors the 10-minute gate: if less than 10 minutes since the last successful call, it skips Flex (log shows `skip Flex call: ...`).
 
 ---
 
 ## 5. Viewing results (where things are, how to read them)
+
+### 5.0 One-screen status (start here)
+
+Since the scheduled task is windowless, the quickest check is the status screen:
+
+- **Windows: double-click `scripts\status.bat`** (the window stays open until a key is pressed)
+- any platform: `python -m src.status` (`--days 7` to list more days)
+
+It shows an `ALL GOOD` / `NEEDS ATTENTION` verdict, how far the archive is synced, the last error, days until the token expires, Task Scheduler's last/next run (Windows), and every run of the last 3 days (time, mode, result, one-line outcome). Read-only: no Flex call, never prints the token. Most runs say `nothing to do` / `skip` by design (5 triggers a day, at most ~2 real Flex calls).
+
+Details below.
 
 Everything lives under `data\` (gitignored — contains real trades):
 
