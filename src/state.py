@@ -26,7 +26,9 @@ class State:
     throttled_until_ts: float = 0.0               # epoch; 0 = not throttled
     last_error: str | None = None
     last_error_at: str | None = None
-    last_expiry_warn_date: str | None = None      # YYYY-MM-DD (local); day the token-expiry prompt last shown
+    last_expiry_warn_date: str | None = None      # YYYY-MM-DD (local); day the token-expiry notice last shown
+    last_hard_alert_date: str | None = None       # YYYY-MM-DD (local); day the HARD-failure notice last shown
+    last_stale_alert_date: str | None = None      # YYYY-MM-DD (local); day the "no recent success" notice last shown
 
     def to_dict(self) -> dict:
         return asdict(self)

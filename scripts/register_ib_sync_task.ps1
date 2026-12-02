@@ -3,8 +3,8 @@
   Register the TraderLens daily auto-run as a Windows Scheduled Task.
 
 .DESCRIPTION
-  Auto-runs the Activity-Flex pipeline (`python -m src.ib_sync` via
-  scripts/run_ib_sync.bat). This covers the VERIFIED Activity path (T+1: fetches
+  Auto-runs the Activity-Flex pipeline (`pythonw -m src.ib_sync --mode auto
+  --wait-network`: NO console window; normal runs show nothing). This covers the VERIFIED Activity path (T+1: fetches
   up to "yesterday" ET — stable settled data; see Step 8). The same-day Trade
   Confirmation evening run is NOT included yet (blocked on spike-002 C2).
 
@@ -15,10 +15,11 @@
       next natural trigger. Auto-retry loops can hammer Flex -> ban.
     - MultipleInstances=IgnoreNew — never run two copies at once (avoids two
       Flex calls racing the 10-min gate).
-    - ExecutionTimeLimit=12h: when a run ends in a HARD failure (exit 3) or shows
-      the daily token-expiry reminder, the console stays open until a key is
-      pressed; a short limit would kill that window before you see it. While one
-      waits, later triggers are skipped (IgnoreNew) - harmless.
+    - ExecutionTimeLimit=12h: only when something needs you (HARD failure, token
+      expiring, no recent success) a dialog is shown, at most once per kind per
+      day, and the run waits for you to click OK; a short limit would kill the
+      dialog before you see it. While one waits, later triggers are skipped
+      (IgnoreNew) - harmless.
     - The real safety net is the Python gate (state.last_flex_call_ts): even if
       a trigger fires "too soon", ib_sync skips the Flex call. Extra triggers
       are harmless & idempotent by design.
@@ -82,18 +83,21 @@ $TriggerTimes = @(
 # --- resolve paths from this script's location -------------------------------
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root      = Split-Path -Parent $ScriptDir
-$Bat       = Join-Path $ScriptDir 'run_ib_sync.bat'
+# pythonw.exe = Python without a console window (windowless scheduled runs).
+$Pyw       = Join-Path $Root 'venv\Scripts\pythonw.exe'
 
-if (-not (Test-Path $Bat)) {
-    Write-Error "Not found: $Bat"
+if (-not (Test-Path $Pyw)) {
+    Write-Error "Not found: $Pyw  (create the venv first, see README)"
     exit 1
 }
 Write-Host "Project root : $Root"
-Write-Host "Entry bat    : $Bat"
+Write-Host "Interpreter  : $Pyw  (no console window)"
 Write-Host "Daily fires  : $($TriggerTimes -join ', ') (local Beijing) + at logon  [--mode auto]"
 
-# --- action: run the project entry bat in auto mode (handles venv + wifi delay)
-$action = New-ScheduledTaskAction -Execute $Bat -Argument '--mode auto' -WorkingDirectory $Root
+# --- action: run python directly, windowless, in auto mode. --wait-network polls
+# DNS (<=30 s) instead of the .bat's fixed 30 s sleep. Anything needing the user is
+# shown as a dialog by Python itself (src/notify.py).
+$action = New-ScheduledTaskAction -Execute $Pyw -Argument '-m src.ib_sync --mode auto --wait-network' -WorkingDirectory $Root
 
 # --- triggers: at logon + N explicit daily times (no mid-zone wasted spawns) -
 $tLogon = New-ScheduledTaskTrigger -AtLogOn
