@@ -44,16 +44,18 @@ Activity (T+1, next-day reconcile/backup) ────┘    data/trades.sqlite 
 
 ## 2. Prerequisites (`.env`)
 
-`.env` in the project root (**never committed**), three keys:
+`.env` in the project root (**never committed**), three required keys plus one optional:
 
 ```
 IBKR_FLEX_TOKEN=<your Flex token>
+IBKR_FLEX_TOKEN_EXPIRES=<YYYY-MM-DD>                            # optional: token expiry date -> renewal reminder
 IBKR_FLEX_QUERY_ID=<Activity Query ID>                          # T+1 backup/reconcile (in production)
 IBKR_FLEX_QUERY_ID_CONFIRMATION=<Trade Confirmation Query ID>   # same-day primary (in production)
 ```
 
 - Get token / query IDs from IBKR Client Portal → **Settings → Flex Web Service**.
 - The token **expires**; on expiry, auth fails (exit code 3) and you must regenerate it in IBKR and update `.env` (see §7).
+- **Set `IBKR_FLEX_TOKEN_EXPIRES`** to the expiry date shown when you generate the token. Within **14 days** of that date, the **first run of each day** logs a `[TOKEN]` reminder and keeps its console window open until you press Enter (later runs the same day only log it). Unset = no reminder. A malformed date only logs a warning; fetching is never affected.
 
 ---
 
@@ -229,12 +231,12 @@ Process exit code (applies to both the scheduled task and the command line):
 |---|---|---|
 | **0** | OK / nothing to do (success / no new data / gate skip / safe-mode backoff) | nothing |
 | **2** | RETRYABLE transient failure (throttle 1018/429, server busy, network) | **do nothing** — the tool backed off; the next scheduled trigger retries. **Do not hammer-retry manually** |
-| **3** | HARD error (token/auth expired, unexpected error) | **needs you**: usually an expired token → see below |
+| **3** | HARD error (token/auth expired, unexpected error) | **needs you**: usually an expired token → see below. The console window **stays open until a key is pressed** (`run_ib_sync.bat`); the scheduled task allows a 12 h run time for this |
 
 ### 7.1 Token expired (exit code 3, log shows `auth error` / `1012/1015`)
 
 1. Regenerate the token in IBKR Client Portal → Settings → Flex Web Service.
-2. Update `IBKR_FLEX_TOKEN` in `.env`.
+2. Update `IBKR_FLEX_TOKEN` **and `IBKR_FLEX_TOKEN_EXPIRES`** in `.env`.
 3. Run once to verify: `venv\Scripts\python.exe -m src.ib_sync` (confirm ≥10 min since the last Flex call).
 
 ### 7.2 Currently backing off (`state.json` `throttled_until_ts` > now)
@@ -264,6 +266,7 @@ Process exit code (applies to both the scheduled task and the command line):
 |---|---|---|
 | Normal daily fetch | ❌ fully automatic | occasionally glance at RUN SUMMARY |
 | Exit code 2 (throttle/network) | ❌ | auto-retries, ignore |
+| Token expiry reminder (≤14 days left) | ✅ | renew token + update `.env` (§7.1) |
 | Exit code 3 (token expired) | ✅ | renew token + update `.env` (§7.1) |
 | Gap alert > 7 days | ✅ | investigate + run a backfill (§7.3) |
 | Change trigger times | ✅ (one-off) | edit the `$TriggerTimes` array, re-register (§3.1) |

@@ -15,6 +15,10 @@
       next natural trigger. Auto-retry loops can hammer Flex -> ban.
     - MultipleInstances=IgnoreNew — never run two copies at once (avoids two
       Flex calls racing the 10-min gate).
+    - ExecutionTimeLimit=12h: when a run ends in a HARD failure (exit 3) or shows
+      the daily token-expiry reminder, the console stays open until a key is
+      pressed; a short limit would kill that window before you see it. While one
+      waits, later triggers are skipped (IgnoreNew) - harmless.
     - The real safety net is the Python gate (state.last_flex_call_ts): even if
       a trigger fires "too soon", ib_sync skips the Flex call. Extra triggers
       are harmless & idempotent by design.
@@ -101,7 +105,7 @@ $settings = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
     -MultipleInstances IgnoreNew `
-    -ExecutionTimeLimit (New-TimeSpan -Minutes 15) `
+    -ExecutionTimeLimit (New-TimeSpan -Hours 12) `
     -RestartCount 0
 
 # --- principal: only when this user is logged on (keeps venv + user env) -----

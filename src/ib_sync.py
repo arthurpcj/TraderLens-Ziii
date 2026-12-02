@@ -19,7 +19,7 @@ import uuid
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from . import exporter, flex_client, sqlite_store
+from . import exporter, flex_client, sqlite_store, token_expiry
 from . import state as state_mod
 from .constants import (
     ENV_PATH,
@@ -81,6 +81,12 @@ def get_confirmation_credentials(env_path: Path = ENV_PATH) -> tuple[str, str]:
             f"Edit {env_path} (see .env.example)."
         )
     return token, query
+
+
+def get_token_expiry(env_path: Path = ENV_PATH) -> str | None:
+    """Raw IBKR_FLEX_TOKEN_EXPIRES (YYYY-MM-DD) from .env or environment; optional."""
+    env = load_env_file(env_path)
+    return env.get("IBKR_FLEX_TOKEN_EXPIRES") or os.environ.get("IBKR_FLEX_TOKEN_EXPIRES")
 
 
 class _SummaryHandler(logging.Handler):
@@ -487,10 +493,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode in ("confirmation", "auto"):
         _, confirmation_query = get_confirmation_credentials(Path(args.env))
     log.info("[..] logging to %s | mode=%s | trade-date(ET)=%s", log_path, args.mode, et)
-    return run(
+    # Token-expiry reminder: logged now, console hold (once/day) AFTER the run so a
+    # pending key press never delays the fetch.
+    local_today = date.today()
+    reminder = token_expiry.check(get_token_expiry(Path(args.env)), local_today, STATE_PATH)
+    rc = run(
         now=time.time(), today=et, token=token, query_id=activity_query,
         confirmation_query_id=confirmation_query, mode=args.mode,
     )
+    if rc != RC_HARD:  # on RC_HARD the entry .bat already holds the window open
+        token_expiry.acknowledge(reminder, local_today, STATE_PATH)
+    return rc
 
 
 if __name__ == "__main__":
