@@ -90,6 +90,23 @@ def get_confirmation_credentials(env_path: Path = ENV_PATH) -> tuple[str, str]:
     return token, query
 
 
+EXPORT_UNDERLYINGS_ENV = "TRADERLENS_EXPORT_UNDERLYINGS"
+
+
+def get_export_underlyings(env_path: Path = ENV_PATH) -> tuple[str, ...]:
+    """Futures roots that land in the CSV export, from .env or environment.
+
+    TRADERLENS_EXPORT_UNDERLYINGS is comma-separated, e.g. "NQ,MNQ,ES,MES,CL".
+    Unset or empty -> TARGET_UNDERLYINGS (the v1 default). Only the CSV export
+    is filtered; SQLite and the HTML report always keep every trade.
+    """
+    env = load_env_file(env_path)
+    raw = env.get(EXPORT_UNDERLYINGS_ENV) or os.environ.get(EXPORT_UNDERLYINGS_ENV) or ""
+    items = (part.strip().upper() for part in raw.split(","))
+    picked = tuple(dict.fromkeys(i for i in items if i))
+    return picked or TARGET_UNDERLYINGS
+
+
 def get_token_expiry(env_path: Path = ENV_PATH) -> str | None:
     """Raw IBKR_FLEX_TOKEN_EXPIRES (YYYY-MM-DD) from .env or environment; optional."""
     env = load_env_file(env_path)
@@ -604,6 +621,7 @@ def _main(argv: list[str] | None = None) -> int:
     rc = run(
         now=time.time(), today=et, token=token, query_id=activity_query,
         confirmation_query_id=confirmation_query, mode=args.mode,
+        underlyings=get_export_underlyings(Path(args.env)),
     )
 
     # Anything the user must act on is shown AFTER the run (a waiting dialog must

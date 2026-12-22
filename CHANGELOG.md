@@ -11,6 +11,27 @@ The CSV export schema carries its own independent version (v1.0,
 
 ## [Unreleased]
 
+### Added
+
+- **Quickstart guide** — `docs/guides/QUICKSTART.md` walks a new user from
+  install through both Flex queries (with the exact fields the parser reads),
+  `.env`, the first sync and the first report. Screenshots still to come.
+- **Configurable CSV export list** — set `TRADERLENS_EXPORT_UNDERLYINGS` in
+  `.env` (comma-separated, e.g. `NQ,MNQ,ES,MES,CL`) to choose which futures
+  land in the CSV export. Unset keeps the old NQ/MNQ/ES/MES default. SQLite
+  and the HTML report are unchanged: they always keep every trade.
+
+### Changed
+
+- **Windows scheduled task works in any time zone** — trigger times are now
+  anchored to NY time and converted to the PC's local time at registration
+  (winter and summer merged). On a UTC+8 machine the result is the same five
+  times as before; elsewhere the task now actually hits the post-close and
+  Activity slots. Re-run `scripts\register_ib_sync_task.ps1` to apply.
+- **README** — leads with who it is for, a live demo link and the quickstart.
+- **requirements.txt** — `gspread` and `google-auth` commented out until the
+  v2 Google Sheets sync ships; nothing in `src/` imports them.
+
 ---
 
 ## [1.5.0] - 2026-12-02

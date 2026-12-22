@@ -5,8 +5,8 @@
 # Strategy: StartInterval every 4 hours + RunAtLoad. Python's
 # _resolve_auto_mode and the 10-min Flex gate decide whether each fire
 # actually hits Flex (real Flex calls remain <=2/day regardless of
-# trigger frequency). This is timezone-agnostic — no need to hardcode
-# Beijing / NY times like the Windows version.
+# trigger frequency). This is timezone-agnostic — no local trigger times
+# to compute, unlike the Windows version.
 #
 # Idempotent: re-running unloads any previous version first.
 

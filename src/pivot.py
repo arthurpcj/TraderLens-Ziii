@@ -41,6 +41,7 @@ from .constants import (
     PROJECT_ROOT,
     SQLITE_PATH,
 )
+from .ib_sync import get_export_underlyings
 from .roundtrip import RoundTrip, coalesce_fills, pair_round_trips
 
 VENDOR = PROJECT_ROOT / "assets" / "vendor"
@@ -1738,7 +1739,9 @@ def review_flow(
     conn = sqlite_store.connect(db)
     try:
         sqlite_store.init_schema(conn)
-        re_stats = exporter.export_lookback(conn, lookback, Path(export_dir))
+        re_stats = exporter.export_lookback(
+            conn, lookback, Path(export_dir), underlyings=get_export_underlyings()
+        )
     finally:
         conn.close()
     state_b_count = sum(1 for s in re_stats if s.state == "B")
