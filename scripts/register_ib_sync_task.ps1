@@ -64,22 +64,29 @@ $TaskName  = 'TraderLens IB Sync'
 # at the Activity slot (NY >=20) & Confirmation already in -> Activity (T+1
 # backup/reconcile); otherwise -> skip (no Flex call).
 #
-# Five explicit daily fires (vs hourly-repeat across the full window). Each
-# Beijing time hits a real slot or a real retry under at least one DST regime;
-# the middle NY 18:00 / 19:00 dead zone is dropped (no useful work there in
-# either DST), and 11:00 Beijing = NY 23:00 is dropped (post-3-retry over-poll
-# — if Activity still fails by then, next-day T+1 backfill recovers naturally).
-# 5 daily fires + on-logon; Python gate caps ACTUAL Flex calls at <=2/day
-# (ADR-002 safe).
+# Daily fires are anchored to NY time and converted to THIS machine's local
+# time, so the task works wherever the PC is (Beijing, California, London...).
+# Each NY slot is converted at a winter and a summer date and the results are
+# merged, so both DST regimes are covered without re-registering:
+#   NY 16:00  Confirmation slot (post-close)
+#   NY 20:00  Activity slot (T+1 availability ~20:10; Python skips until ready)
+#   NY 21:00  Activity retry
+# On a UTC+8 machine this yields 04:00 / 05:00 / 08:00 / 09:00 / 10:00, the
+# same five fires as before. On US Pacific it yields 13:00 / 17:00 / 18:00.
+# Python's 10-min gate still caps ACTUAL Flex calls at <=2/day (ADR-002 safe).
+$NySlots = @('16:00', '20:00', '21:00')
+$NyZone  = [System.TimeZoneInfo]::FindSystemTimeZoneById('Eastern Standard Time')
+$Year    = (Get-Date).Year
+$Inv     = [System.Globalization.CultureInfo]::InvariantCulture
 $TriggerTimes = @(
-    '04:00',  # NY 16:00 EDT  Confirmation slot (post-close)
-    '05:00',  # NY 17:00 EDT retry / NY 16:00 EST  Confirmation (DST winter)
-    # 06:00 / 07:00 DROPPED -- NY 18:00 / 19:00 dead zone (no useful work in either DST)
-    '08:00',  # NY 20:00 EDT  Activity slot (post T+1 availability ~20:10)
-    '09:00',  # NY 21:00 EDT retry / NY 20:00 EST  Activity (DST winter)
-    '10:00'   # NY 22:00 EDT retry / NY 21:00 EST retry
-    # 11:00 DROPPED -- over-retry; deeper failure rolls into next-day T+1 backfill
-)
+    foreach ($probe in @("$Year-01-15", "$Year-07-15")) {
+        foreach ($slot in $NySlots) {
+            $ny  = [datetime]::ParseExact("$probe $slot", 'yyyy-MM-dd HH:mm', $Inv)
+            $utc = [System.TimeZoneInfo]::ConvertTimeToUtc($ny, $NyZone)
+            [System.TimeZoneInfo]::ConvertTimeFromUtc($utc, [System.TimeZoneInfo]::Local).ToString('HH:mm')
+        }
+    }
+) | Sort-Object -Unique
 
 # --- resolve paths from this script's location -------------------------------
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -93,7 +100,7 @@ if (-not (Test-Path $Pyw)) {
 }
 Write-Host "Project root : $Root"
 Write-Host "Interpreter  : $Pyw  (no console window)"
-Write-Host "Daily fires  : $($TriggerTimes -join ', ') (local Beijing) + at logon  [--mode auto]"
+Write-Host "Daily fires  : $($TriggerTimes -join ', ') (this PC's local time) + at logon  [--mode auto]"
 
 # --- action: run python directly, windowless, in auto mode. --wait-network polls
 # DNS (<=30 s) instead of the .bat's fixed 30 s sleep. Anything needing the user is
@@ -169,7 +176,7 @@ if (-not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) 
 }
 
 Write-Host "`nRegistered '$TaskName'." -ForegroundColor Green
-Write-Host "Triggers: at logon + daily $($TriggerTimes -join ' / ') (local Beijing)  [--mode auto]."
+Write-Host "Triggers: at logon + daily $($TriggerTimes -join ' / ') (this PC's local time)  [--mode auto]."
 Write-Host "First run: next logon or next trigger time — NOT now (no Flex call on registration)."
 Write-Host "`nInspect : Get-ScheduledTask -TaskName '$TaskName' | Get-ScheduledTaskInfo"
 Write-Host "Run once: Start-ScheduledTask -TaskName '$TaskName'   (respects the 10-min gate)"
