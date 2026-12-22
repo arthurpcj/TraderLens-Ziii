@@ -37,7 +37,7 @@ Activity (T+1, next-day reconcile/backup) ────┘    data/trades.sqlite 
 - **Fetch cadence (dual track)**:
   - **Confirmation same-day** (after NY 16:00 close): **primary** — captures today's fills today, then writes CSV.
   - **Activity T+1** (after NY 20:10): **backup / reconcile** — settled data for yesterday, catches anything Confirmation missed.
-- **Full archive**: SQLite stores **all** trades (incl. stocks, non-target futures) for local analysis; **only** NQ/MNQ/ES/MES futures land in the CSV export.
+- **Full archive**: SQLite stores **all** trades (incl. stocks, non-target futures) for local analysis; **only** the futures listed in `TRADERLENS_EXPORT_UNDERLYINGS` land in the CSV export (default NQ/MNQ/ES/MES; set it in `.env`, e.g. `TRADERLENS_EXPORT_UNDERLYINGS=NQ,MNQ,ES,MES,CL`). The HTML report is not filtered.
 - **Idempotent**: running N times/day or re-fetching 30 days is safe; de-duplicated by `trade_id`.
 
 ---
@@ -71,13 +71,17 @@ powershell -ExecutionPolicy Bypass -File scripts\register_ib_sync_task.ps1
 
 The script **self-elevates via UAC** — approve the prompt; a new elevated PowerShell window opens, registers the task, and stays open (`-NoExit`) so you can read the output.
 
-After registering (times are **Beijing local**):
-- Triggers: **at logon** + **5 daily times: 04:00 / 05:00 / 08:00 / 09:00 / 10:00**
-  - 04/05 Beijing ≈ **NY 16:00** (Confirmation slot, one per DST regime)
-  - 08/09/10 Beijing ≈ **NY 20:00–22:00** (Activity slot + retries)
-  - Dropped: Beijing 06/07 (NY 18/19 dead zone) and 11 (over-retry)
+After registering, the task fires **at logon** plus a few daily times. The daily times are anchored to **New York time** and converted to your PC's local time when you register:
+
+| NY time (ET) | What it is for | US Pacific PC | UTC+8 PC (e.g. Beijing) |
+|---|---|---|---|
+| 16:00 | Confirmation slot (same-day, after the close) | 13:00 | 04:00 / 05:00 |
+| 20:00 | Activity slot (T+1, available ~20:10) | 17:00 | 08:00 / 09:00 |
+| 21:00 | Activity retry | 18:00 | 09:00 / 10:00 |
+
+Each slot is converted for both winter and summer time and the results are merged, so a machine whose DST differs from New York's (or has none) still hits every slot all year. The registration window prints the exact local times it used.
 - **Registration itself makes no Flex call**; the first real run is at the next logon or trigger time
-- To change trigger times: edit the `$TriggerTimes` array in `scripts\register_ib_sync_task.ps1` and re-run (idempotent)
+- To change trigger times: edit the `$NySlots` array (NY times) in `scripts\register_ib_sync_task.ps1` and re-run (idempotent)
 - The task runs **windowless** (`venv\Scripts\pythonw.exe -m src.ib_sync --mode auto --wait-network`): normal runs show nothing; output goes to `logs\ib_sync_YYYYMMDD.log`. It only ever interrupts you in the cases in §7.0. `--wait-network` waits up to 30 s for DNS at boot/logon instead of a fixed 30 s sleep (DNS lookup only, no contact with IBKR)
 - After upgrading from an older version, **re-run the register script once** (admin) to switch an existing task to the windowless action
 
@@ -87,7 +91,7 @@ After registering (times are **Beijing local**):
 # Inspect task (last result, next run time)
 Get-ScheduledTask -TaskName 'TraderLens IB Sync' | Get-ScheduledTaskInfo
 
-# List all triggers (should be 1 LogonTrigger + 5 DailyTriggers)
+# List all triggers (1 LogonTrigger + one DailyTrigger per local time printed at registration)
 Get-ScheduledTask -TaskName 'TraderLens IB Sync' | Select-Object -ExpandProperty Triggers | Format-List
 
 # Trigger once now (DOES hit Flex, but still honors the 10-min gate)
@@ -105,7 +109,7 @@ bash scripts/install-launchd-task.sh
 
 Generates `~/Library/LaunchAgents/com.traderlens.ibsync.plist` and `launchctl load -w` it. Idempotent (re-running unloads any previous version first).
 
-Trigger model is **timezone-agnostic**: `StartInterval` every 4 hours + `RunAtLoad` (fires after each login). Python's `--mode auto` decides whether each fire actually hits Flex — same `_resolve_auto_mode` + 10-minute gate as Windows. No Beijing/NY hardcoding.
+Trigger model is **timezone-agnostic**: `StartInterval` every 4 hours + `RunAtLoad` (fires after each login). Python's `--mode auto` decides whether each fire actually hits Flex — same `_resolve_auto_mode` + 10-minute gate as Windows. No local trigger times to set.
 
 **Inspect / trigger / unregister:**
 
@@ -183,7 +187,7 @@ Everything lives under `data\` (gitignored — contains real trades):
 
 | Artifact | Path | Notes |
 |---|---|---|
-| **CSV export** | `data\exports\mts_trades_{YYYY-MM-DD}.csv` | 12 cols v1.0, one file per trade date, NQ/MNQ/ES/MES only |
+| **CSV export** | `data\exports\mts_trades_{YYYY-MM-DD}.csv` | 12 cols v1.0, one file per trade date, export list only (default NQ/MNQ/ES/MES) |
 | **Full archive** (local analysis) | `data\trades.sqlite` | incl. stocks + all futures |
 | **Run state** | `data\state.json` | last run/success time, throttle state, last error |
 | **Logs** | `logs\ib_sync_YYYYMMDD.log` | appended per run + RUN SUMMARY |
@@ -277,7 +281,7 @@ Process exit code (applies to both the scheduled task and the command line):
 ### 7.4 A day's csv is missing / you want to re-export
 
 - Data is in SQLite but the csv is missing → re-export directly (**no Flex call**): `venv\Scripts\python.exe -m src.exporter --date 2026-05-19`
-- No NQ/MNQ/ES/MES futures that day → no csv is generated (normal).
+- No futures from your export list that day → no csv is generated (normal).
 
 ### 7.5 state.json corrupt
 

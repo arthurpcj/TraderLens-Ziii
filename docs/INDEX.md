@@ -30,7 +30,7 @@ docs/
 | Document | Status | Purpose |
 |---|---|---|
 | [OPERATIONS.md](guides/OPERATIONS.md) | ✅ 2026-05-21 | End-user operations: commands / interfaces / log inspection / exit codes / scheduled-task install |
-| `QUICKSTART.md` | ⏳ TODO | 5-minute onboarding: request Flex token → configure `.env` → first sync |
+| [QUICKSTART.md](guides/QUICKSTART.md) | ✅ 2026-12-22 (screenshots TODO) | 10-minute onboarding: Flex token → Activity + Confirmation queries → `.env` → first sync → first report |
 
 ---
 
