@@ -68,8 +68,7 @@ in a single HTML file you can open in any browser, offline.
 
 Not yet, if your broker isn't IBKR. The fetch layer is per-broker and
 everything above it is broker-neutral, so other adapters are welcome.
-<!-- TODO(Arthur): add a line here if you commit to a next adapter,
-     e.g. "A generic CSV import is next." Left out until you decide. -->
+A generic CSV import is the next thing under consideration.
 
 ---
 
@@ -136,8 +135,6 @@ their read-only Flex Web Service.
    `.env` is gitignored — never gets committed.
 
 Stuck at any step? [Open an issue](https://github.com/arthurpcj/TraderLens-Ziii/issues).
-<!-- TODO(Arthur): the plan draft said "I read every one". Add it back
-     only if you want to promise that. -->
 
 **Daily use** — one script per platform, both fetch + archive + rewrite the CSV:
 

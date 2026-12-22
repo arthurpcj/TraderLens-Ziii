@@ -52,8 +52,11 @@ In IBKR Client Portal:
 2. Turn it on and generate a token. Copy the token and note its
    expiry date.
 
-<!-- TODO(Arthur): screenshot of the Flex Web Service configuration page,
-     account number blurred. Save as assets/quickstart/01-flex-token.png -->
+![Configure Flex Web Service page: status ticked, current token and activation period](../../assets/quickstart/01-flex-token.png)
+
+Note the **Activation Period** end date on this page and put it in
+`IBKR_FLEX_TOKEN_EXPIRES` (step 5). IBKR does not tell the API when the
+token expires, so TraderLens can only warn you if this date is right.
 
 The token is read-only: it can download reports, it cannot place orders
 or move money.
@@ -63,7 +66,9 @@ or move money.
 ## 3. Create the Activity Flex Query (required)
 
 This is the T+1 feed: complete, settled trades for each day, available
-around 20:10 New York time.
+around 20:10 New York time. It is the only query you need to get started:
+with just this one you can sync by hand once a day. The Trade Confirmation
+query in step 4 is optional and adds same-day updates.
 
 1. Go to **Performance & Reports → Flex Queries** and create a new
    **Activity Flex Query**. Any name works, for example `TraderLens Daily`.
@@ -83,8 +88,10 @@ around 20:10 New York time.
 | Asset Category, Expiry, Multiplier, Put/Call | Futures and options handling |
 | Order Reference, Notes/Codes | Optional: your own order tags show up as setups |
 
-<!-- TODO(Arthur): screenshot of the Trades section with Executions selected.
-     Save as assets/quickstart/02-activity-query.png -->
+![Activity Flex Query editor: the Trades section ticked in the Sections list](../../assets/quickstart/02-activity-query.png)
+
+Click **Trades** to open its options, choose **Executions**, then tick the
+fields.
 
 ---
 
@@ -96,14 +103,19 @@ IBKR_FLEX_QUERY_ID_CONFIRMATION" if it is not set. If you only plan to
 sync by hand once a day, you can skip this step.
 
 1. In **Flex Queries**, create a new **Trade Confirmation Flex Query**.
-2. Set **Format = XML** and a period that includes today's trades.
-3. Tick the trade fields: Trade ID, Trade Date, Date/Time, Underlying
-   Symbol, Buy/Sell, Quantity, Price, Commission, Code, Order ID, Asset
-   Category, Expiry, Multiplier, Order Reference, Notes.
+2. Set **Format = XML**. The **Period** for this query type is fixed to
+   **Today** (the dropdown is greyed out), so there is nothing to choose.
+3. Under Sections, tick **Trade Confirmation**. In its options tick
+   **Execution** (required) and **Order** (recommended: TraderLens uses it
+   to cross-check partial fills), then tick the trade fields: Trade ID,
+   Trade Date, Date/Time, Underlying Symbol, Buy/Sell, Quantity, Price,
+   Commission, Code, Order ID, Asset Category, Expiry, Multiplier, Order
+   Reference, Notes. "Select All" is fine.
 4. Save and copy its **Query ID**.
 
-<!-- TODO(Arthur): confirm the period option name you use and add a
-     screenshot. Save as assets/quickstart/03-confirmation-query.png -->
+![Trade Confirmation Flex Query details: Trade Confirmation section, XML format, Period fixed to Today](../../assets/quickstart/03-confirmation-query.png)
+
+![Trade Confirmation options: Order and Execution selected, fields ticked](../../assets/quickstart/04-confirmation-fields.png)
 
 ---
 
