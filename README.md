@@ -2,10 +2,14 @@
 
 **English** · [中文](README_cn.md)
 
-**See your trading patterns clearly.** Turn your broker's trade
-history into a single self-contained HTML report — equity curve,
-calendar heatmap, per-setup scoring, R-multiple, drill-down detail —
-all filter-linked, all offline, no server.
+**A free, offline trading journal for Interactive Brokers traders.**
+Your fills go in, one HTML file comes out: equity curve, P&L calendar,
+a score for every setup, and R-multiple so you can see whether your
+stops actually held. No server, no sign-up, nothing leaves your machine.
+
+**[Open the live demo](https://arthurpcj.github.io/TraderLens-Ziii/demo.html)**
+(50 anonymised trades, runs in your browser, nothing to install) ·
+**[Quickstart](docs/guides/QUICKSTART.md)** (about 10 minutes)
 
 ![TraderLens HTML pivot — overview](assets/screenshots/01-overview.png)
 
@@ -50,30 +54,36 @@ dollars. Optional and per-trade — no stop, no R, nothing in your way.
 
 ---
 
-## Who is this for?
+## Is it for you?
 
-You trade through a broker that gives you a structured trade history
-(Interactive Brokers today; more adapters welcome). At the end of
-the week you find yourself asking:
+Yes, if you trade futures or US stocks through Interactive Brokers and
+do a weekly review. At the end of the week you find yourself asking:
 
 - Which setups actually make money?
-- When in the day am I most profitable?
-- Did Tuesday's losses come from one bad session, or many small
-  drips across the week?
+- When I lose, is it the setup, or did I blow through my stop?
+- When in the day am I most profitable, and when am I giving it back?
 
-Spreadsheets get you there — slowly. TraderLens answers those
-questions in a single HTML file you can open in any browser, offline.
+Spreadsheets get you there, slowly. TraderLens answers those questions
+in a single HTML file you can open in any browser, offline.
+
+Not yet, if your broker isn't IBKR. The fetch layer is per-broker and
+everything above it is broker-neutral, so other adapters are welcome.
+<!-- TODO(Arthur): add a line here if you commit to a next adapter,
+     e.g. "A generic CSV import is next." Left out until you decide. -->
 
 ---
 
 ## Try the demo (zero setup)
 
-**Double-click [`demo.html`](demo.html)** — that's it.
+**[Open the live demo](https://arthurpcj.github.io/TraderLens-Ziii/demo.html)**
+in your browser. Clicking `demo.html` in the GitHub file list shows its
+source code instead, so use the link, or download the repo and
+double-click `demo.html` to open it offline.
 
 It's a self-contained HTML file (~440 KB, jQuery + PivotTable.js
 inlined) generated from 50 anonymised trades. Opens in any
-browser on any OS, works offline, runs no code, touches no other
-file on your machine.
+browser on any OS, works offline, touches no other file on your
+machine.
 
 If you like what you see, jump to [Run it on your own data](#run-it-on-your-own-data).
 
@@ -109,17 +119,25 @@ Five views, all rendered into one self-contained HTML file
 TraderLens v1 ships an adapter for **Interactive Brokers**, using
 their read-only Flex Web Service.
 
-**One-time setup** (~5 minutes):
+**One-time setup** (~10 minutes): follow
+**[QUICKSTART.md](docs/guides/QUICKSTART.md)**. In short:
 
 1. Get a Flex token from IBKR Client Portal → Settings → Flex Web
-   Service. You'll create one *Activity* query and (optionally) one
-   *Trade Confirmation* query.
-2. Copy `.env.example` to `.env` and fill in:
+   Service.
+2. Create an *Activity* Flex Query (XML, Last 30 Days, Trades at
+   Executions level; QUICKSTART lists the fields). Add a *Trade
+   Confirmation* query too if you want automatic runs.
+3. Copy `.env.example` to `.env` and fill in:
    ```
    IBKR_FLEX_TOKEN=...
    IBKR_FLEX_QUERY_ID=...
+   IBKR_FLEX_QUERY_ID_CONFIRMATION=...   # needed for automatic runs
    ```
    `.env` is gitignored — never gets committed.
+
+Stuck at any step? [Open an issue](https://github.com/arthurpcj/TraderLens-Ziii/issues).
+<!-- TODO(Arthur): the plan draft said "I read every one". Add it back
+     only if you want to promise that. -->
 
 **Daily use** — one script per platform, both fetch + archive + rewrite the CSV:
 

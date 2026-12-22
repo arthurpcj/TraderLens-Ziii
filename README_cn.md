@@ -2,8 +2,13 @@
 
 [English](README.md) · **中文**
 
-**高阶透视交易信息,助力提升交易。** 把券商导出的成交记录,变成一个
-自包含的 HTML 复盘报告：资金曲线、日历热力图、按交易模式打分、R-multiple、逐笔下钻,全部联动筛选,纯离线,不用搭服务器。
+**给盈透用户的免费离线交易日志。**
+成交自动拉下来,生成一个网页报告:资金曲线、每天的盈亏日历、每个策略的实际成绩,
+填上计划止损还能看 R,止损有没有守住一眼就知道。不用服务器,不用注册,数据只在你自己电脑上。
+
+**[先看在线演示](https://arthurpcj.github.io/TraderLens-Ziii/demo.html)**
+(50 笔匿名成交,浏览器里直接看,不用安装) ·
+**[快速上手](docs/guides/QUICKSTART.md)**(英文,约 10 分钟)
 
 ![TraderLens HTML 透视 — 总览](assets/screenshots/01-overview.png)
 
@@ -56,19 +61,21 @@ TraderLens 就把 **R**(盈亏 ÷ 计划风险)作为一个维度渗进整个报
 这些用 Excel 也能算,就是慢。TraderLens 把高阶透视直接呈现在一个
 HTML里,浏览器打开就看,离线运行。
 
-如果你的券商能导出成交记录(目前支持 Interactive
-Brokers,欢迎接入更多),未来就都能接入。
+用盈透做期货或美股、每周要复盘的人最适合。其他券商暂时还不支持;
+抓取这一层是按券商分开写的,上面的分析都和券商无关,欢迎接入更多。
+<!-- TODO(Arthur): 如果决定下一步做通用 CSV 导入,在这里加一句。 -->
 
 ---
 
 ## 先试试 demo(零配置)
 
-**双击 [`demo.html`](demo.html)** 就行。
+**[点这里在浏览器里打开演示](https://arthurpcj.github.io/TraderLens-Ziii/demo.html)**。
+在 GitHub 文件列表里直接点 `demo.html` 看到的是源码,所以请用这个链接;
+或者把仓库下载下来,双击 `demo.html` 离线打开。
 
 这是个自包含的 HTML 文件(~440 KB,jQuery 和 PivotTable.js
 都内联进去了),用 50 笔成交生成。什么系统、
-什么浏览器都能打开,离线可用,不跑任何代码,也不碰你机器上
-别的文件。
+什么浏览器都能打开,离线可用,也不碰你机器上别的文件。
 
 看着合胃口,就往下翻到 [在自己的数据上跑](#在自己的数据上跑)。
 
@@ -99,17 +106,22 @@ Brokers,欢迎接入更多),未来就都能接入。
 TraderLens v1 自带一个 **Interactive Brokers** 的 adapter,走的是
 IBKR 只读的 Flex Web Service。
 
-**一次性配置**(~5 分钟):
+**一次性配置**(~10 分钟):照着 **[QUICKSTART.md](docs/guides/QUICKSTART.md)** 一步步做。简单说:
 
 1. 在 IBKR Client Portal → Settings → Flex Web Service 里拿一个
-   Flex token。你会建一个 *Activity* query,再(可选)建一个
-   *Trade Confirmation* query。
-2. 把 `.env.example` 复制成 `.env`,填上:
+   Flex token。
+2. 建一个 *Activity* Flex Query(XML、Last 30 Days、Trades 栏目选
+   Executions;要勾的字段 QUICKSTART 里列了)。想让它定时自动跑,
+   还要再建一个 *Trade Confirmation* query。
+3. 把 `.env.example` 复制成 `.env`,填上:
    ```
    IBKR_FLEX_TOKEN=...
    IBKR_FLEX_QUERY_ID=...
+   IBKR_FLEX_QUERY_ID_CONFIRMATION=...   # 定时自动跑需要
    ```
    `.env` 已经在 gitignore 里——绝不会被提交。
+
+哪一步卡住了,欢迎[提 issue](https://github.com/arthurpcj/TraderLens-Ziii/issues)。
 
 **日常使用** — 每个平台一个脚本,都是一条龙:抓取 + 归档 + 重写 CSV:
 
