@@ -5,9 +5,6 @@ IBKR Client Portal. If you only want to see what the report looks like,
 open the [live demo](https://arthurpcj.github.io/TraderLens-Ziii/demo.html)
 instead; nothing to install.
 
-<!-- TODO(Arthur): the live demo link works once GitHub Pages is turned on
-     (Settings → Pages → Deploy from branch → main / root). -->
-
 You need:
 
 - Python 3.10 or newer
